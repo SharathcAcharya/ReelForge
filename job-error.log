@@ -1,0 +1,23 @@
+Error: Firebase ID token has expired. Get a fresh ID token from your client app and try again (auth/id-token-expired). See https://firebase.google.com/docs/auth/admin/verify-id-tokens for details on how to retrieve an ID token.
+    at FirebaseTokenVerifier.mapJwtErrorToAuthError (D:\Projects\ReelForge\node_modules\firebase-admin\lib\auth\token-verifier.js:271:20)
+    at D:\Projects\ReelForge\node_modules\firebase-admin\lib\auth\token-verifier.js:255:24
+    at async GET (D:\Projects\ReelForge\.next\dev\server\chunks\[root-of-the-server]__05n6c7-._.js:301:30)
+    at async AppRouteRouteModule.do (D:\Projects\ReelForge\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.dev.js:5:40131)
+    at async AppRouteRouteModule.handle (D:\Projects\ReelForge\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.dev.js:5:47411)
+    at async responseGenerator (D:\Projects\ReelForge\.next\dev\server\chunks\[root-of-the-server]__17ii6yb._.js:18594:38)
+    at async AppRouteRouteModule.handleResponse (D:\Projects\ReelForge\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.dev.js:1:228552)
+    at async handleResponse (D:\Projects\ReelForge\.next\dev\server\chunks\[root-of-the-server]__17ii6yb._.js:18657:32)
+    at async Module.handler (D:\Projects\ReelForge\.next\dev\server\chunks\[root-of-the-server]__17ii6yb._.js:18711:13)
+    at async DevServer.renderToResponseWithComponentsImpl (D:\Projects\ReelForge\node_modules\next\dist\server\base-server.js:1462:9)
+    at async DevServer.renderPageComponent (D:\Projects\ReelForge\node_modules\next\dist\server\base-server.js:1514:24)
+    at async DevServer.renderToResponseImpl (D:\Projects\ReelForge\node_modules\next\dist\server\base-server.js:1564:32)
+    at async DevServer.pipeImpl (D:\Projects\ReelForge\node_modules\next\dist\server\base-server.js:1044:25)
+    at async NextNodeServer.handleCatchallRenderRequest (D:\Projects\ReelForge\node_modules\next\dist\server\next-server.js:338:17)
+    at async DevServer.handleRequestImpl (D:\Projects\ReelForge\node_modules\next\dist\server\base-server.js:935:17)
+    at async D:\Projects\ReelForge\node_modules\next\dist\server\dev\next-dev-server.js:394:20
+    at async Span.traceAsyncFn (D:\Projects\ReelForge\node_modules\next\dist\trace\trace.js:164:20)
+    at async DevServer.handleRequest (D:\Projects\ReelForge\node_modules\next\dist\server\dev\next-dev-server.js:390:24)
+    at async invokeRender (D:\Projects\ReelForge\node_modules\next\dist\server\lib\router-server.js:266:21)
+    at async handleRequest (D:\Projects\ReelForge\node_modules\next\dist\server\lib\router-server.js:465:24)
+    at async requestHandlerImpl (D:\Projects\ReelForge\node_modules\next\dist\server\lib\router-server.js:514:13)
+    at async Server.requestListener (D:\Projects\ReelForge\node_modules\next\dist\server\lib\start-server.js:225:13)

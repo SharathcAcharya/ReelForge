@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { auth } from "@/lib/firebase";
+import { auth } from "@/lib/auth/firebase";
 import AnimatedButton from "@/components/AnimatedButton";
 import { Check, Sparkles, Zap } from "lucide-react";
 import axios from "axios";

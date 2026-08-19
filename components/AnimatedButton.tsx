@@ -38,7 +38,7 @@ export default function AnimatedButton({
         isLoading || props.disabled ? "opacity-70 cursor-not-allowed" : ""
       }`}
       disabled={isLoading || props.disabled}
-      {...props}
+      {...(props as any)}
     >
       {/* Aurora Background Effect for Primary */}
       {variant === "primary" && (

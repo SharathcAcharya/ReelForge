@@ -24,14 +24,14 @@ export default function RootLayout({
       lang="en"
       className={`${outfit.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full flex flex-col bg-[#0B0A10] text-neutral-50 selection:bg-purple-500/30 font-sans relative">
-        <div className="absolute inset-0 bg-grid-white pointer-events-none" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A10] via-transparent to-transparent pointer-events-none" />
+      <body className="min-h-full flex flex-col bg-[#030303] text-neutral-50 selection:bg-purple-500/20 font-sans relative">
+        <div className="absolute inset-0 bg-grid-premium pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#030303] via-[#030303]/80 to-transparent pointer-events-none" />
         <div className="relative z-10 flex-1 flex flex-col h-full">
           <AuthProvider>
             {children}
             <Toaster position="top-center" toastOptions={{
-              className: '!bg-[#13121A] !text-white !border !border-white/[0.05] !shadow-2xl',
+              className: '!bg-[#0A0A0A] !text-white !border !border-white/[0.04] !shadow-2xl',
             }} />
           </AuthProvider>
         </div>

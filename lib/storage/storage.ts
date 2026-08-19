@@ -1,4 +1,4 @@
-import { storage } from "@/lib/firebaseAdmin";
+import { storage } from "@/lib/auth/firebaseAdmin";
 import fs from "fs";
 import path from "path";
 

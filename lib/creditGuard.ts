@@ -1,32 +1,43 @@
 import { User } from "@/models/User";
-import { NextResponse } from "next/server";
 
 export async function checkCreditLimit(firebaseUID: string) {
   const user = await User.findOne({ firebaseUID });
 
   if (!user) {
-    return { allowed: false, reason: "User not found", status: 404 };
+    return { allowed: false, reason: "User not found. Please log in.", status: 401 };
   }
 
-  // Free User Logic
+  // Free User Logic — uses lifetimeFreeReelsUsed
   if (user.plan === "FREE") {
-    if (user.reelsGenerated >= 2 || user.credits <= 0) {
+    const maxFree = parseInt(process.env.MAX_FREE_REELS || "2");
+    if (user.lifetimeFreeReelsUsed >= maxFree) {
       return { allowed: false, reason: "Free limit reached. Upgrade to Pro.", status: 403 };
     }
   }
 
-  // Pro User Logic
+  // Pro User Logic — uses credits
   if (user.plan === "PRO") {
     if (user.credits <= 0) {
-      return { allowed: false, reason: "Out of credits. Top up required.", status: 403 };
+      return { allowed: false, reason: "Out of credits. Please purchase more.", status: 403 };
     }
   }
 
   return { allowed: true, user };
 }
 
-export async function deductCredit(user: any) {
-  user.credits -= 1;
-  user.reelsGenerated += 1;
-  await user.save();
+export async function deductCredit(firebaseUID: string) {
+  const user = await User.findOne({ firebaseUID });
+  if (!user) return;
+
+  if (user.plan === "FREE") {
+    await User.findOneAndUpdate(
+      { _id: user._id, lifetimeFreeReelsUsed: { $lt: parseInt(process.env.MAX_FREE_REELS || "2") } },
+      { $inc: { lifetimeFreeReelsUsed: 1 } }
+    );
+  } else {
+    await User.findOneAndUpdate(
+      { _id: user._id, credits: { $gt: 0 } },
+      { $inc: { credits: -1 } }
+    );
+  }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/firebaseAdmin";
+import { auth } from "@/lib/auth/firebaseAdmin";
 import dbConnect from "@/lib/mongodb";
 import { Reel } from "@/models/Reel";
 import { User } from "@/models/User";

@@ -1,60 +1,161 @@
 "use client";
-
-import React, { useEffect } from "react";
-import Sidebar from "@/components/Sidebar";
+import { useEffect } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Video, LayoutDashboard, Film, FileVideo, Crown, Settings, LogOut, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
-import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { signOut } from "firebase/auth";
+import { auth } from "@/lib/auth/firebase";
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { user, loading } = useAuth();
+const MAX_FREE_REELS = 2;
+
+const NAV_ITEMS = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard/generate", label: "Create Reel", icon: Film },
+  { href: "/dashboard/reels", label: "My Reels", icon: FileVideo },
+];
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { user, dbUser, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
+  // Auth guard — redirect to login if not authenticated
   useEffect(() => {
     if (!loading && !user) {
-      router.push("/");
+      router.replace("/login");
     }
   }, [user, loading, router]);
 
-  if (loading) {
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push("/");
+  };
+
+  if (loading || !user) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-[#0B0A10]">
-        <div className="relative w-16 h-16">
-          <div className="absolute inset-0 rounded-full border-t-2 border-purple-500 animate-spin" />
-          <div className="absolute inset-2 rounded-full border-r-2 border-blue-500 animate-[spin_1.5s_reverse_infinite]" />
-          <div className="absolute inset-4 rounded-full border-b-2 border-pink-500 animate-spin" />
-        </div>
+      <div className="min-h-screen bg-[#030303] flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
       </div>
     );
   }
 
-  if (!user) return null;
+  const isPro = dbUser?.plan === "PRO";
+  const reelsUsed = dbUser?.lifetimeFreeReelsUsed ?? 0;
+  const freeProgress = Math.min((reelsUsed / MAX_FREE_REELS) * 100, 100);
+  const displayName = dbUser?.name || user.displayName || user.email?.split("@")[0] || "Creator";
+  const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-screen w-full bg-[#0B0A10] overflow-hidden relative">
-      {/* Sidebar with padding for the floating effect */}
-      <div className="h-full py-4 pl-4 pr-2 w-72 flex-shrink-0 z-20">
-        <Sidebar />
-      </div>
+    <div className="min-h-screen bg-[#030303] text-white flex">
+      {/* Sidebar */}
+      <aside className="w-64 border-r border-white/[0.04] bg-[#050505] flex flex-col flex-shrink-0 relative z-20">
+        {/* Logo */}
+        <div className="h-20 flex items-center px-6 border-b border-white/[0.04]">
+          <Link href="/dashboard" className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center shadow-[0_0_20px_rgba(139,92,246,0.3)]">
+              <Video className="w-4 h-4 text-white" />
+            </div>
+            <span className="font-bold tracking-tight text-lg text-white/90">ReelForge AI</span>
+          </Link>
+        </div>
 
-      {/* Main Content Area */}
-      <main className="flex-1 h-full overflow-y-auto relative z-10 p-4 pr-6">
-        <div className="w-full h-full bg-[#13121A]/40 border border-white/[0.03] rounded-3xl shadow-2xl overflow-y-auto relative backdrop-blur-md">
-          {/* Subtle inner top glow for the main content area */}
-          <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-          
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-            className="max-w-6xl mx-auto p-8 lg:p-12 h-full"
+        {/* Nav */}
+        <nav className="flex-1 px-4 py-6 flex flex-col gap-2">
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+            const isActive = pathname === href;
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`relative flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-300 ${
+                  isActive
+                    ? "text-white bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                    : "text-white/50 hover:text-white/90 hover:bg-white/[0.02]"
+                }`}
+              >
+                {isActive && (
+                  <motion.div 
+                    layoutId="active-nav"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-violet-500 to-indigo-500 rounded-r-full shadow-[0_0_10px_rgba(139,92,246,0.5)]" 
+                  />
+                )}
+                <Icon className={`w-4 h-4 ${isActive ? "text-violet-400" : ""}`} />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Credit widget */}
+        <div className="px-4 pb-4">
+          <div className="p-5 rounded-2xl bg-[#0A0A0A] border border-white/[0.04] relative overflow-hidden group">
+            <div className="absolute inset-0 bg-gradient-to-br from-violet-500/10 to-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+            
+            <div className="flex items-center gap-2 mb-4 relative z-10">
+              <Crown className={`w-4 h-4 ${isPro ? "text-amber-400" : "text-violet-400"}`} />
+              <span className="text-xs font-semibold uppercase tracking-wider text-white/70">
+                {isPro ? "Pro Plan" : "Free Plan"}
+              </span>
+            </div>
+            {!isPro && (
+              <div className="relative z-10">
+                <div className="flex justify-between text-xs text-white/50 mb-2">
+                  <span>Reels used</span>
+                  <span className="font-mono">{reelsUsed} / {MAX_FREE_REELS}</span>
+                </div>
+                <div className="h-1.5 w-full bg-white/[0.05] rounded-full overflow-hidden mb-4">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${freeProgress}%` }}
+                    transition={{ duration: 0.8, ease: "easeOut" }}
+                    className="h-full bg-gradient-to-r from-violet-500 to-indigo-500 rounded-full"
+                  />
+                </div>
+                <Link
+                  href="/pricing"
+                  className="block text-center text-xs font-medium py-2.5 rounded-xl bg-white text-black hover:bg-white/90 transition-colors shadow-[0_0_15px_rgba(255,255,255,0.1)]"
+                >
+                  Upgrade to Pro
+                </Link>
+              </div>
+            )}
+            {isPro && (
+              <div className="flex items-center gap-2 text-xs text-amber-300 relative z-10">
+                <Sparkles className="w-3 h-3" />
+                <span>Unlimited access active</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* User / Logout */}
+        <div className="px-4 pb-6 pt-4 border-t border-white/[0.04] space-y-2">
+          <div className="flex items-center gap-3 px-2 py-2">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500/20 to-indigo-500/20 border border-violet-500/30 flex items-center justify-center text-violet-300 text-sm font-semibold flex-shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white/90 truncate">{displayName}</p>
+              <p className="text-xs text-white/40 truncate">{user.email}</p>
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-400/80 hover:bg-red-500/10 hover:text-red-400 transition-colors text-sm font-medium"
           >
-            {children}
-          </motion.div>
+            <LogOut className="w-4 h-4" />
+            Log Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col min-w-0 relative">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.05),transparent_50%)] pointer-events-none" />
+        <div className="flex-1 p-8 lg:p-10 overflow-y-auto relative z-10">
+          {children}
         </div>
       </main>
     </div>

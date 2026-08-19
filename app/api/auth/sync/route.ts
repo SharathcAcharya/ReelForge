@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/firebaseAdmin";
+import { auth } from "@/lib/auth/firebaseAdmin";
 import dbConnect from "@/lib/mongodb";
 import { User } from "@/models/User";
 
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
     const token = authHeader.split("Bearer ")[1];
     const decodedToken = await auth.verifyIdToken(token);
-    const { uid, email, name } = decodedToken;
+    const { uid, email, name, picture } = decodedToken;
 
     if (!email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
@@ -20,18 +20,20 @@ export async function POST(request: Request) {
 
     await dbConnect();
 
-    // Check if user exists in DB
+    // Upsert user — create if not found, otherwise return existing
     let user = await User.findOne({ firebaseUID: uid });
 
     if (!user) {
-      // Create new user if they don't exist
       user = await User.create({
         firebaseUID: uid,
         email: email,
         name: name || email.split("@")[0],
+        avatar: picture || "",
         plan: "FREE",
-        credits: 2,
-        reelsGenerated: 0,
+        credits: 0,
+        lifetimeFreeReelsUsed: 0,
+        monthlyReelsUsed: 0,
+        role: "USER",
       });
     }
 
@@ -44,3 +46,4 @@ export async function POST(request: Request) {
     );
   }
 }
+

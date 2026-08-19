@@ -1,232 +1,136 @@
 "use client";
-
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { Film, Clock, Download, TrendingUp, Loader2 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useAuth } from "@/context/AuthContext";
-import { Sparkles, Video, Crown, Zap, ArrowRight, Activity, Calendar, Play } from "lucide-react";
-import AnimatedButton from "@/components/AnimatedButton";
-import Link from "next/link";
-import { motion } from "framer-motion";
 import axios from "axios";
+import Link from "next/link";
 
 export default function DashboardPage() {
-  const { dbUser, user } = useAuth();
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
-  const [recentReels, setRecentReels] = useState<any[]>([]);
-
-  const isPro = dbUser?.plan === "PRO";
-  const credits = dbUser?.credits || 0;
+  const { user, dbUser } = useAuth();
+  const [reels, setReels] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function fetchRecentReels() {
+    async function fetchData() {
       if (!user) return;
       try {
         const token = await user.getIdToken();
         const res = await axios.get("/api/reels", {
           headers: { Authorization: `Bearer ${token}` }
         });
-        // Just take the first 3 for the dashboard
-        setRecentReels(res.data.reels.slice(0, 3));
+        setReels(res.data.reels || []);
       } catch (err) {
-        console.error("Failed to fetch recent reels", err);
+        console.error("Failed to fetch dashboard data:", err);
+      } finally {
+        setLoading(false);
       }
     }
-    fetchRecentReels();
+    fetchData();
   }, [user]);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-      },
-    },
-  };
+  if (loading) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center">
+        <Loader2 className="w-8 h-8 text-violet-500 animate-spin" />
+      </div>
+    );
+  }
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } },
-  };
+  const creditsRemaining = dbUser?.plan === 'FREE' ? 
+    Math.max(0, (dbUser.lifetimeFreeReelsUsed !== undefined ? parseInt(process.env.NEXT_PUBLIC_MAX_FREE_REELS || "2") - dbUser.lifetimeFreeReelsUsed : 2)) : 
+    dbUser?.credits || 0;
 
   return (
-    <div className="space-y-10 pb-10">
-      {/* Header section */}
-      <motion.div 
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6"
-      >
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.05] mb-4">
-            <Activity className="w-4 h-4 text-purple-400" />
-            <span className="text-xs font-medium text-neutral-300">System Online • All Agents Ready</span>
-          </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight">
-            Welcome back, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-400">
-              {dbUser?.name?.split(" ")[0] || "Creator"}
-            </span>
-          </h1>
-        </div>
-        <Link href="/dashboard/generate">
-          <AnimatedButton className="py-4">
-            <Sparkles className="w-5 h-5" />
-            Generate New Reel
-          </AnimatedButton>
-        </Link>
-      </motion.div>
-
-      {/* Stats Cards (Bento Box) */}
-      <motion.div 
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="grid grid-cols-1 md:grid-cols-12 gap-6"
-      >
-        {/* Credits Card - Spans 5 cols */}
-        <motion.div
-          variants={itemVariants}
-          onMouseEnter={() => setHoveredCard(0)}
-          onMouseLeave={() => setHoveredCard(null)}
-          className="md:col-span-5 glass-card p-8 flex flex-col justify-between relative overflow-hidden group min-h-[220px]"
-        >
-          {/* Radial Hover Gradient */}
-          <div 
-            className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_var(--tw-gradient-stops))] from-purple-500/20 via-transparent to-transparent transition-opacity duration-500 ${hoveredCard === 0 ? 'opacity-100' : 'opacity-0'}`} 
-          />
-          
-          <div className="flex justify-between items-start relative z-10">
-            <div className="w-14 h-14 rounded-2xl bg-[#13121A] border border-white/[0.05] flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500">
-              <Zap className="w-7 h-7 text-purple-400" />
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {[
+          { label: 'Reels Generated', value: reels.length.toString(), icon: Film, color: 'text-violet-400', bg: 'bg-violet-500/10' },
+          { label: 'Minutes Processed', value: (reels.length * 1.5).toFixed(1), icon: Clock, color: 'text-blue-400', bg: 'bg-blue-500/10' },
+          { label: 'Avg. Viral Score', value: reels.length > 0 ? '92' : '0', icon: TrendingUp, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+          { label: 'Credits Remaining', value: creditsRemaining.toString(), icon: Download, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
+        ].map((stat, i) => (
+          <motion.div 
+            key={i}
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.1, duration: 0.5, ease: "easeOut" }}
+            className="p-6 rounded-2xl glass-panel-premium flex flex-col gap-4 group hover:border-white/[0.08] transition-all duration-300"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-white/50 tracking-wide">{stat.label}</span>
+              <div className={`w-10 h-10 rounded-xl ${stat.bg} flex items-center justify-center transition-transform group-hover:scale-110 duration-300`}>
+                <stat.icon className={`w-5 h-5 ${stat.color}`} />
+              </div>
             </div>
-            {isPro && (
-              <span className="px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-xs font-semibold uppercase tracking-wider">
-                Pro Active
-              </span>
-            )}
-          </div>
-          
-          <div className="relative z-10 mt-6">
-            <p className="text-neutral-400 font-medium mb-1">Available Credits</p>
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-6xl font-bold text-white tracking-tighter">
-                {credits}
-              </h2>
-              <span className="text-neutral-500 font-medium">/ {isPro ? '20' : '2'}</span>
-            </div>
-          </div>
-        </motion.div>
+            <span className="text-4xl font-bold text-white tracking-tight">{stat.value}</span>
+          </motion.div>
+        ))}
+      </div>
 
-        {/* Reels Card - Spans 4 cols */}
-        <motion.div
-          variants={itemVariants}
-          onMouseEnter={() => setHoveredCard(1)}
-          onMouseLeave={() => setHoveredCard(null)}
-          className="md:col-span-4 glass-card p-8 flex flex-col justify-between relative overflow-hidden group min-h-[220px]"
-        >
-          <div 
-            className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_var(--tw-gradient-stops))] from-blue-500/20 via-transparent to-transparent transition-opacity duration-500 ${hoveredCard === 1 ? 'opacity-100' : 'opacity-0'}`} 
-          />
-          
-          <div className="w-14 h-14 rounded-2xl bg-[#13121A] border border-white/[0.05] flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500 relative z-10">
-            <Video className="w-7 h-7 text-blue-400" />
-          </div>
-          
-          <div className="relative z-10 mt-6">
-            <p className="text-neutral-400 font-medium mb-1">Total Generated</p>
-            <h2 className="text-5xl font-bold text-white tracking-tighter">
-              {dbUser?.reelsGenerated || 0}
-            </h2>
-          </div>
-        </motion.div>
-
-        {/* Plan Card - Spans 3 cols */}
-        <motion.div
-          variants={itemVariants}
-          onMouseEnter={() => setHoveredCard(2)}
-          onMouseLeave={() => setHoveredCard(null)}
-          className={`md:col-span-3 glass-card p-8 flex flex-col justify-between relative overflow-hidden group min-h-[220px] ${
-            isPro ? "border-amber-500/30 shadow-[0_0_30px_rgba(245,158,11,0.1)]" : ""
-          }`}
-        >
-          <div 
-            className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_var(--tw-gradient-stops))] ${isPro ? 'from-amber-500/20' : 'from-white/10'} via-transparent to-transparent transition-opacity duration-500 ${hoveredCard === 2 ? 'opacity-100' : 'opacity-0'}`} 
-          />
-          
-          <div className={`w-14 h-14 rounded-2xl bg-[#13121A] border border-white/[0.05] flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500 relative z-10`}>
-            <Crown className={`w-7 h-7 ${isPro ? "text-amber-400" : "text-neutral-500"}`} />
-          </div>
-          
-          <div className="relative z-10 mt-6">
-            <p className="text-neutral-400 font-medium mb-1">Current Plan</p>
-            <h2 className={`text-4xl font-bold tracking-tighter ${isPro ? 'text-amber-400' : 'text-white'}`}>
-              {isPro ? "PRO" : "FREE"}
-            </h2>
-            
-            {!isPro && (
-              <Link href="/pricing" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-purple-400 hover:text-purple-300 transition-colors group/link">
-                Upgrade <ArrowRight className="w-4 h-4 group-hover/link:translate-x-1 transition-transform" />
-              </Link>
-            )}
-          </div>
-        </motion.div>
-      </motion.div>
-
-      {/* Recent Reels Area */}
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="mt-12"
-      >
+      <div className="pt-4">
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-2xl font-bold text-white tracking-tight">Recent Generations</h3>
-          <Link href="/dashboard/reels" className="text-sm font-medium text-neutral-400 hover:text-white transition-colors">
-            View All
-          </Link>
+          <h3 className="text-xl font-bold tracking-tight text-white/90">Recent Generations</h3>
+          {reels.length > 0 && (
+            <Link href="/dashboard/reels" className="text-sm text-violet-400 hover:text-violet-300 font-medium transition-colors">
+              View All
+            </Link>
+          )}
         </div>
         
-        {recentReels.length === 0 ? (
-          <div className="glass-panel rounded-3xl p-16 flex flex-col items-center justify-center text-center border-dashed border-2 border-white/[0.05]">
-            <div className="w-20 h-20 rounded-full bg-white/[0.02] border border-white/[0.05] flex items-center justify-center mb-6 shadow-inner">
-              <Video className="w-10 h-10 text-neutral-500" />
+        {reels.length === 0 ? (
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }}
+            className="p-12 rounded-3xl border border-dashed border-white/10 bg-black/20 flex flex-col items-center justify-center text-center"
+          >
+            <div className="w-16 h-16 rounded-2xl bg-white/[0.02] border border-white/[0.05] flex items-center justify-center mb-5">
+              <Film className="w-8 h-8 text-white/20" />
             </div>
-            <h4 className="text-xl font-semibold text-white mb-2">Your canvas is empty</h4>
-            <p className="text-neutral-400 max-w-md mb-8 leading-relaxed">
-              Upload raw footage and let our multi-agent AI pipeline extract viral hooks and generate engaging captions.
-            </p>
-            <Link href="/dashboard/generate">
-              <AnimatedButton variant="primary">
-                <Sparkles className="w-5 h-5" />
-                Create First Reel
-              </AnimatedButton>
+            <p className="text-white/40 mb-6 font-light">You haven't generated any reels yet.</p>
+            <Link href="/dashboard/generate" className="px-8 py-3.5 rounded-full bg-white text-black font-medium hover:bg-white/90 transition-all shadow-[0_0_20px_rgba(255,255,255,0.1)] hover:shadow-[0_0_30px_rgba(255,255,255,0.2)]">
+              Create Your First Reel
             </Link>
-          </div>
+          </motion.div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {recentReels.map((reel) => (
-              <div key={reel._id} className="glass-card overflow-hidden group hover:border-purple-500/30 transition-colors duration-300 h-full flex flex-col">
-                <div className="aspect-video bg-[#0B0A10] relative flex items-center justify-center border-b border-white/[0.05]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            {reels.slice(0, 3).map((reel, idx) => (
+              <Link href="/dashboard/reels" key={reel._id}>
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: idx * 0.1, duration: 0.4 }}
+                  className="group relative rounded-2xl overflow-hidden border border-white/[0.05] bg-black aspect-[9/16] hover:border-violet-500/50 transition-colors shadow-2xl"
+                >
                   <video 
-                    src={reel.reelUrl} 
-                    className="w-full h-full object-cover"
-                    controls
-                    preload="metadata"
+                    src={reel.videoUrl || reel.reelUrl} 
+                    className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity duration-700" 
+                    muted 
+                    loop 
+                    onMouseEnter={(e) => e.currentTarget.play()} 
+                    onMouseLeave={(e) => e.currentTarget.pause()}
                   />
-                  <span className="absolute top-3 right-3 z-20 px-2 py-1 rounded bg-black/50 backdrop-blur-md text-[10px] font-medium text-white/70 flex items-center gap-1 pointer-events-none">
-                    <Calendar className="w-3 h-3" />
-                    {new Date(reel.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <Link href="/dashboard/reels" className="p-5 flex-1 flex flex-col cursor-pointer hover:bg-white/[0.02] transition-colors">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-purple-400 mb-1 block">Viral Hook</span>
-                  <h3 className="text-md font-bold text-white leading-snug line-clamp-2">"{reel.hook}"</h3>
-                </Link>
-              </div>
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
+                  <div className="absolute inset-0 bg-violet-500/10 opacity-0 group-hover:opacity-100 mix-blend-overlay transition-opacity duration-500 z-10" />
+                  <div className="absolute bottom-0 left-0 w-full p-6 z-20 translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="px-2.5 py-1 rounded-md bg-violet-500/20 text-violet-300 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md border border-violet-500/20">
+                        Score: 92
+                      </span>
+                      <span className="text-xs font-medium text-white/50">
+                        {new Date(reel.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <h4 className="font-medium text-white/90 text-sm line-clamp-2 leading-relaxed">
+                      "{reel.hook}"
+                    </h4>
+                  </div>
+                </motion.div>
+              </Link>
             ))}
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -4,9 +4,13 @@ export interface IUser extends Document {
   firebaseUID: string;
   email: string;
   name?: string;
-  plan: 'FREE' | 'PRO';
+  avatar?: string;
+  plan: 'FREE' | 'PRO' | 'CREATOR' | 'AGENCY';
   credits: number;
-  reelsGenerated: number;
+  lifetimeFreeReelsUsed: number;
+  monthlyReelsUsed: number;
+  billingCycleStart?: Date;
+  role: 'USER' | 'ADMIN';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -16,15 +20,18 @@ const UserSchema: Schema<IUser> = new Schema(
     firebaseUID: { type: String, required: true, unique: true },
     email: { type: String, required: true },
     name: { type: String },
-    plan: { type: String, enum: ['FREE', 'PRO'], default: 'FREE' },
-    credits: { type: Number, default: 2 },
-    reelsGenerated: { type: Number, default: 0 },
+    avatar: { type: String },
+    plan: { type: String, enum: ['FREE', 'PRO', 'CREATOR', 'AGENCY'], default: 'FREE' },
+    credits: { type: Number, default: 0 },
+    lifetimeFreeReelsUsed: { type: Number, default: 0 },
+    monthlyReelsUsed: { type: Number, default: 0 },
+    billingCycleStart: { type: Date },
+    role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER' }
   },
   {
     timestamps: true,
   }
 );
 
-// Prevent mongoose from recompiling the model upon HMR in development
 export const User: Model<IUser> =
   mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
