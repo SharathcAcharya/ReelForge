@@ -1,5 +1,14 @@
 const mongoose = require('mongoose');
-const uri = 'mongodb://tempgpt369_db_user:Iphone15pro@ac-qrdgmvm-shard-00-00.iyfpu26.mongodb.net:27017,ac-qrdgmvm-shard-00-01.iyfpu26.mongodb.net:27017,ac-qrdgmvm-shard-00-02.iyfpu26.mongodb.net:27017/reelforge?ssl=true&replicaSet=atlas-wjexhz-shard-0&authSource=admin&retryWrites=true&w=majority';
+const dotenv = require('dotenv');
+
+dotenv.config({ path: '.env.local' });
+
+const uri = process.env.MONGODB_URI;
+
+if (!uri) {
+  console.error('Missing MONGODB_URI in environment (.env.local).');
+  process.exit(1);
+}
 
 mongoose.connect(uri).then(async () => {
   const result = await mongoose.connection.db.collection('users').updateMany(
