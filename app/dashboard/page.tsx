@@ -1,14 +1,17 @@
 "use client";
 import React, { useEffect, useState } from "react";
-import { Film, Clock, Download, TrendingUp, Loader2 } from 'lucide-react';
+import { Film, Download, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from "@/context/AuthContext";
 import axios from "axios";
 import Link from "next/link";
+import type { ReelView } from "@/lib/types/reel";
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
 export default function DashboardPage() {
   const { user, dbUser } = useAuth();
-  const [reels, setReels] = useState<any[]>([]);
+  const [reels, setReels] = useState<ReelView[]>([]);
+  const [totalReels, setTotalReels] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,6 +23,7 @@ export default function DashboardPage() {
           headers: { Authorization: `Bearer ${token}` }
         });
         setReels(res.data.reels || []);
+        setTotalReels(res.data.total || 0);
       } catch (err) {
         console.error("Failed to fetch dashboard data:", err);
       } finally {
@@ -38,16 +42,14 @@ export default function DashboardPage() {
   }
 
   const creditsRemaining = dbUser?.plan === 'FREE' ? 
-    Math.max(0, (dbUser.lifetimeFreeReelsUsed !== undefined ? parseInt(process.env.NEXT_PUBLIC_MAX_FREE_REELS || "2") - dbUser.lifetimeFreeReelsUsed : 2)) : 
+    Math.max(0, BILLING_PLANS.FREE.credits - (dbUser?.lifetimeFreeReelsUsed ?? 0)) :
     dbUser?.credits || 0;
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {[
-          { label: 'Reels Generated', value: reels.length.toString(), icon: Film, color: 'text-violet-400', bg: 'bg-violet-500/10' },
-          { label: 'Minutes Processed', value: (reels.length * 1.5).toFixed(1), icon: Clock, color: 'text-blue-400', bg: 'bg-blue-500/10' },
-          { label: 'Avg. Viral Score', value: reels.length > 0 ? '92' : '0', icon: TrendingUp, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+          { label: 'Reels Generated', value: totalReels.toString(), icon: Film, color: 'text-violet-400', bg: 'bg-violet-500/10' },
           { label: 'Credits Remaining', value: creditsRemaining.toString(), icon: Download, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
         ].map((stat, i) => (
           <motion.div 
@@ -87,7 +89,7 @@ export default function DashboardPage() {
             <div className="w-16 h-16 rounded-2xl bg-white/[0.02] border border-white/[0.05] flex items-center justify-center mb-5">
               <Film className="w-8 h-8 text-white/20" />
             </div>
-            <p className="text-white/40 mb-6 font-light">You haven't generated any reels yet.</p>
+            <p className="text-white/40 mb-6 font-light">You haven&apos;t generated any reels yet.</p>
             <Link href="/dashboard/generate" className="px-8 py-3.5 rounded-full bg-white text-black font-medium hover:bg-white/90 transition-all shadow-[0_0_20px_rgba(255,255,255,0.1)] hover:shadow-[0_0_30px_rgba(255,255,255,0.2)]">
               Create Your First Reel
             </Link>
@@ -103,7 +105,7 @@ export default function DashboardPage() {
                   className="group relative rounded-2xl overflow-hidden border border-white/[0.05] bg-black aspect-[9/16] hover:border-violet-500/50 transition-colors shadow-2xl"
                 >
                   <video 
-                    src={reel.videoUrl || reel.reelUrl} 
+                    src={reel.videoUrl}
                     className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity duration-700" 
                     muted 
                     loop 
@@ -115,14 +117,14 @@ export default function DashboardPage() {
                   <div className="absolute bottom-0 left-0 w-full p-6 z-20 translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
                     <div className="flex items-center justify-between mb-3">
                       <span className="px-2.5 py-1 rounded-md bg-violet-500/20 text-violet-300 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md border border-violet-500/20">
-                        Score: 92
+                        {reel.isFallback ? "Basic export" : "AI-assisted"}
                       </span>
                       <span className="text-xs font-medium text-white/50">
                         {new Date(reel.createdAt).toLocaleDateString()}
                       </span>
                     </div>
                     <h4 className="font-medium text-white/90 text-sm line-clamp-2 leading-relaxed">
-                      "{reel.hook}"
+                      &ldquo;{reel.hook}&rdquo;
                     </h4>
                   </div>
                 </motion.div>

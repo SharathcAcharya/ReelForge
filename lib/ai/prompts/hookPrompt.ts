@@ -6,6 +6,8 @@ Generate:
 - A call to action (CTA) to drive engagement.
 - 5 highly relevant viral hashtags.
 - 3 relevant emojis.
+- Hook style: {HOOK_STYLE}
+- Caption style: {CAPTION_STYLE}
 
 Respond ONLY in JSON matching this exact schema:
 {

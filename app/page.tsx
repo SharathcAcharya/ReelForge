@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { ArrowRight, Video, Sparkles, Scissors, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
 export default function LandingPage() {
   return (
@@ -53,7 +54,7 @@ export default function LandingPage() {
             transition={{ duration: 0.7, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="text-lg md:text-xl text-white/50 max-w-2xl mx-auto leading-relaxed font-light"
           >
-            Upload once. ReelForge finds the best moments, creates captions, reframes your video, and generates ready-to-publish short-form content.
+            Upload a video to find a candidate moment, center-crop it for vertical viewing, and generate caption suggestions when AI services are available.
           </motion.p>
           
           <motion.div 
@@ -63,7 +64,7 @@ export default function LandingPage() {
             className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4"
           >
             <Link href="/login" className="w-full sm:w-auto px-8 py-4 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-medium hover:opacity-90 transition-all flex items-center justify-center gap-2 group shadow-[0_0_30px_rgba(139,92,246,0.3)] hover:shadow-[0_0_40px_rgba(139,92,246,0.5)]">
-              Create 2 Free Reels
+              Create {BILLING_PLANS.FREE.credits} Free Reels
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </Link>
             <Link href="#demo" className="w-full sm:w-auto px-8 py-4 rounded-full glass-premium text-white/80 font-medium hover:text-white hover:bg-white/[0.05] transition-all flex items-center justify-center">

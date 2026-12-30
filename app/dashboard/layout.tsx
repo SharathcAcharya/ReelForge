@@ -2,13 +2,15 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Video, LayoutDashboard, Film, FileVideo, Crown, Settings, LogOut, Sparkles } from "lucide-react";
+import { Video, LayoutDashboard, Film, FileVideo, Crown, LogOut, Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/auth/firebase";
+import toast from "react-hot-toast";
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
-const MAX_FREE_REELS = 2;
+const MAX_FREE_REELS = BILLING_PLANS.FREE.credits;
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -33,6 +35,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     router.push("/");
   };
 
+  const handleConnectYouTube = async () => {
+    if (!user) return;
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/auth/youtube", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data.authorizationUrl !== "string") throw new Error(data.error || "Unable to connect YouTube");
+      window.location.assign(data.authorizationUrl);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to connect YouTube");
+    }
+  };
+
   if (loading || !user) {
     return (
       <div className="min-h-screen bg-[#030303] flex items-center justify-center">
@@ -50,7 +68,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen bg-[#030303] text-white flex">
       {/* Sidebar */}
-      <aside className="w-64 border-r border-white/[0.04] bg-[#050505] flex flex-col flex-shrink-0 relative z-20">
+      <aside className="hidden md:flex w-64 border-r border-white/[0.04] bg-[#050505] flex-col flex-shrink-0 relative z-20">
         {/* Logo */}
         <div className="h-20 flex items-center px-6 border-b border-white/[0.04]">
           <Link href="/dashboard" className="flex items-center gap-3">
@@ -88,6 +106,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
         </nav>
 
+        <div className="px-4 pb-4">
+          <button onClick={handleConnectYouTube} className="w-full rounded-lg border border-white/10 px-4 py-2.5 text-left text-sm text-white/70 hover:bg-white/5">
+            Connect YouTube account
+          </button>
+        </div>
+
         {/* Credit widget */}
         <div className="px-4 pb-4">
           <div className="p-5 rounded-2xl bg-[#0A0A0A] border border-white/[0.04] relative overflow-hidden group">
@@ -124,7 +148,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {isPro && (
               <div className="flex items-center gap-2 text-xs text-amber-300 relative z-10">
                 <Sparkles className="w-3 h-3" />
-                <span>Unlimited access active</span>
+                <span>{dbUser?.credits ?? 0} credits available</span>
               </div>
             )}
           </div>
@@ -151,10 +175,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
 
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-white/10 bg-[#050505]/95 backdrop-blur md:hidden" aria-label="Dashboard navigation">
+        {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] ${pathname === href ? "text-violet-300" : "text-white/50"}`}>
+            <Icon className="h-4 w-4" />
+            {label}
+          </Link>
+        ))}
+        <button onClick={handleLogout} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] text-red-300/80">
+          <LogOut className="h-4 w-4" />
+          Log out
+        </button>
+      </nav>
+
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 relative">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.05),transparent_50%)] pointer-events-none" />
-        <div className="flex-1 p-8 lg:p-10 overflow-y-auto relative z-10">
+        <div className="flex-1 p-5 pb-24 md:p-8 lg:p-10 overflow-y-auto relative z-10">
           {children}
         </div>
       </main>

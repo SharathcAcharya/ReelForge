@@ -4,6 +4,8 @@ import fs from "fs";
 import os from "os";
 
 import axios from "axios";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 // Fix for Next.js Turbopack messing up ffmpeg-static paths
 const isWindows = os.platform() === "win32";
@@ -38,6 +40,7 @@ interface Segment {
 }
 
 import { generateAssFile } from './captions';
+import { EXPORT_PRESETS, type ExportPresetId } from './exportPresets';
 
 export async function processVideo(
   inputPath: string,
@@ -45,13 +48,27 @@ export async function processVideo(
   words: { word: string; start: number; end: number; }[],
   voiceoverPath?: string,
   bRollPath?: string | null,
-  isPreCropped?: boolean
+  isPreCropped?: boolean,
+  exportPresetId: ExportPresetId = "REELS_9_16",
+  watermark = false
 ): Promise<string> {
   return new Promise(async (resolve, reject) => {
+    const temporaryFiles: string[] = [];
+    let finalOutputPath = "";
+    const cleanup = (removeOutput = false) => {
+      for (const file of temporaryFiles) {
+        try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch {}
+      }
+      if (removeOutput && finalOutputPath) {
+        try { if (fs.existsSync(finalOutputPath)) fs.unlinkSync(finalOutputPath); } catch {}
+      }
+    };
     try {
       const outputDir = path.dirname(inputPath);
       const filename = path.basename(inputPath, path.extname(inputPath));
-      const finalOutputPath = path.join(outputDir, `${filename}_final.mp4`);
+      finalOutputPath = path.join(outputDir, `${filename}_final.mp4`);
+      const preset = EXPORT_PRESETS[exportPresetId];
+      const frameSize = `${preset.width}:${preset.height}`;
       
       // Probe metadata to get duration & audio presence
       const probeData = await new Promise<ffmpeg.FfprobeData>((res, rej) => {
@@ -93,19 +110,22 @@ export async function processVideo(
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i];
         const segFile = path.join(outputDir, `${filename}_seg${i}.mp4`);
+        temporaryFiles.push(segFile);
         await extractSegment(inputPath, segFile, seg.start, Math.max(0.5, seg.end - seg.start));
         segmentFiles.push(segFile);
       }
 
       // Step 2: Concat segments
       const mergedFile = path.join(outputDir, `${filename}_merged.mp4`);
+      temporaryFiles.push(mergedFile);
       await mergeSegments(segmentFiles, mergedFile);
 
       // Step 3: Dynamic Captions (.ass)
       // Put the .ass file in process.cwd() so FFmpeg can refer to it with clean relative filename
       const safeAssFilename = `subs_${Date.now()}_${Math.floor(Math.random()*1000)}.ass`;
       const assPathAbs = path.join(process.cwd(), safeAssFilename);
-      generateAssFile(words, assPathAbs);
+      temporaryFiles.push(assPathAbs);
+      generateAssFile(words, assPathAbs, { ...preset, duration, watermark });
       const safeAssPath = safeAssFilename;
 
       // Step 4: Background Music & Audio Mixing
@@ -136,20 +156,20 @@ export async function processVideo(
       }
 
       // Construct dynamic complex filter
-      const filterGraph: any[] = [];
+      const filterGraph: ffmpeg.FilterSpecification[] = [];
       let finalVideoOut = '0:v';
 
       // 1. Scale and Crop main video
       if (!isPreCropped) {
-        filterGraph.push({ filter: 'scale', options: '1080:1920:force_original_aspect_ratio=increase', inputs: '0:v', outputs: 'scaled' });
-        filterGraph.push({ filter: 'crop', options: '1080:1920', inputs: 'scaled', outputs: 'cropped' });
+        filterGraph.push({ filter: 'scale', options: `${frameSize}:force_original_aspect_ratio=increase`, inputs: '0:v', outputs: 'scaled' });
+        filterGraph.push({ filter: 'crop', options: frameSize, inputs: 'scaled', outputs: 'cropped' });
         finalVideoOut = 'cropped';
       }
 
       // 2. Add B-Roll if exists
       if (bRollInputIndex !== -1) {
-        filterGraph.push({ filter: 'scale', options: '1080:1920:force_original_aspect_ratio=increase', inputs: `${bRollInputIndex}:v`, outputs: 'broll_scaled' });
-        filterGraph.push({ filter: 'crop', options: '1080:1920', inputs: 'broll_scaled', outputs: 'broll_cropped' });
+        filterGraph.push({ filter: 'scale', options: `${frameSize}:force_original_aspect_ratio=increase`, inputs: `${bRollInputIndex}:v`, outputs: 'broll_scaled' });
+        filterGraph.push({ filter: 'crop', options: frameSize, inputs: 'broll_scaled', outputs: 'broll_cropped' });
         filterGraph.push({ filter: 'overlay', options: "enable='between(t,2,5)'", inputs: [finalVideoOut, 'broll_cropped'], outputs: 'with_broll' });
         finalVideoOut = 'with_broll';
       }
@@ -193,23 +213,17 @@ export async function processVideo(
         .outputOptions(outputOpts)
         .save(finalOutputPath)
         .on('end', () => {
-          // Cleanup temp files
-          [...segmentFiles, mergedFile, assPathAbs].forEach(f => {
-            try {
-              if (fs.existsSync(f)) fs.unlinkSync(f);
-            } catch (e) {}
-          });
+          cleanup();
           resolve(finalOutputPath);
         })
         .on('error', (err) => {
           console.error("FFmpeg final render error:", err);
-          try {
-            if (fs.existsSync(assPathAbs)) fs.unlinkSync(assPathAbs);
-          } catch (e) {}
+          cleanup(true);
           reject(err);
         });
 
     } catch (err) {
+      cleanup(true);
       reject(err);
     }
   });
@@ -248,31 +262,64 @@ function mergeSegments(files: string[], output: string): Promise<void> {
       .outputOptions(['-c copy'])
       .save(output)
       .on('end', () => {
-        try { if (fs.existsSync(listFile)) fs.unlinkSync(listFile); } catch(e){}
+        try { if (fs.existsSync(listFile)) fs.unlinkSync(listFile); } catch {}
         resolve();
       })
       .on('error', (err) => {
         console.error("FFmpeg merge error:", err);
-        try { if (fs.existsSync(listFile)) fs.unlinkSync(listFile); } catch(e){}
+        try { if (fs.existsSync(listFile)) fs.unlinkSync(listFile); } catch {}
         reject(err);
       });
   });
 }
 
-export async function downloadVideo(url: string, outputPath: string): Promise<string> {
-  const writer = fs.createWriteStream(outputPath);
+export async function getVideoDuration(inputPath: string): Promise<number> {
+  const metadata = await new Promise<ffmpeg.FfprobeData>((resolve, reject) => {
+    ffmpeg.ffprobe(inputPath, (error, result) => error ? reject(error) : resolve(result));
+  });
+  return metadata.format.duration || 0;
+}
+
+export async function downloadVideo(url: string, outputPath: string, maxBytes: number): Promise<string> {
+  const parsedUrl = new URL(url);
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  if (
+    parsedUrl.protocol !== 'https:' ||
+    parsedUrl.hostname !== 'res.cloudinary.com' ||
+    (cloudName && !parsedUrl.pathname.startsWith(`/${cloudName}/video/upload/`))
+  ) {
+    throw new Error('Video source is not an allowed Cloudinary asset');
+  }
+
   const response = await axios({
-    url,
+    url: parsedUrl.toString(),
     method: 'GET',
     responseType: 'stream',
     timeout: 60000,
+    maxContentLength: maxBytes,
+    maxBodyLength: maxBytes,
+  });
+  const contentLength = Number(response.headers['content-length'] || 0);
+  if (contentLength > maxBytes) {
+    response.data.destroy();
+    throw new Error('Video exceeds the configured download limit');
+  }
+
+  let receivedBytes = 0;
+  const sizeGuard = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      receivedBytes += chunk.length;
+      if (receivedBytes > maxBytes) callback(new Error('Video exceeds the configured download limit'));
+      else callback(null, chunk);
+    },
   });
 
-  response.data.pipe(writer);
-
-  return new Promise((resolve, reject) => {
-    writer.on('finish', () => resolve(outputPath));
-    writer.on('error', reject);
-  });
+  try {
+    await pipeline(response.data, sizeGuard, fs.createWriteStream(outputPath, { flags: 'wx' }));
+    return outputPath;
+  } catch (error) {
+    try { fs.unlinkSync(outputPath); } catch {}
+    throw error;
+  }
 }
 

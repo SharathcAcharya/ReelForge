@@ -1,21 +1,30 @@
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getAuth } from 'firebase-admin/auth';
-import { getStorage } from 'firebase-admin/storage';
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getStorage } from "firebase-admin/storage";
 
-if (!getApps().length) {
-  initializeApp({
-    credential: cert({
-      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-    }),
+function getAdminApp() {
+  const existing = getApps()[0];
+  if (existing) return existing;
+
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  if (!projectId || !clientEmail || !privateKey) {
+    throw new Error("Firebase Admin is not configured. Set the Firebase Admin environment variables.");
+  }
+
+  return initializeApp({
+    credential: cert({ projectId, clientEmail, privateKey }),
     storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
   });
 }
 
-const db = getFirestore();
-const auth = getAuth();
-const storage = getStorage();
+export const auth = {
+  verifyIdToken(token: string, checkRevoked?: boolean) {
+    return getAuth(getAdminApp()).verifyIdToken(token, checkRevoked);
+  },
+};
 
-export { db, auth, storage };
+export function getAdminStorage() {
+  return getStorage(getAdminApp());
+}

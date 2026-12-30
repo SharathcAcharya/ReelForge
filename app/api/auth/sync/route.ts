@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/firebaseAdmin";
 import dbConnect from "@/lib/mongodb";
 import { User } from "@/models/User";
+import { enforceRequestLimits } from "@/lib/security/rateLimit";
 
 export async function POST(request: Request) {
   try {
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
 
     const token = authHeader.split("Bearer ")[1];
     const decodedToken = await auth.verifyIdToken(token);
+    const allowed = await enforceRequestLimits(request, "auth-sync", decodedToken.uid, { ip: 60, user: 30, windowMs: 60 * 60 * 1000 });
+    if (!allowed) return NextResponse.json({ error: "Account sync rate limit reached" }, { status: 429 });
     const { uid, email, name, picture } = decodedToken;
 
     if (!email) {
@@ -37,13 +40,23 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ success: true, user });
-  } catch (error: any) {
-    console.error("Auth sync error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: true,
+      user: {
+        id: user._id.toString(),
+        firebaseUID: user.firebaseUID,
+        email: user.email,
+        name: user.name,
+        avatar: user.avatar,
+        plan: user.plan,
+        credits: user.credits,
+        lifetimeFreeReelsUsed: user.lifetimeFreeReelsUsed,
+        monthlyReelsUsed: user.monthlyReelsUsed,
+      },
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "auth_sync_failed", error: error instanceof Error ? error.message : "unknown" }));
+    return NextResponse.json({ error: "Unable to sync account" }, { status: 500 });
   }
 }
 

@@ -3,8 +3,10 @@ import { auth } from "@/lib/auth/firebaseAdmin";
 import { Job } from "@/models/Job";
 import { User } from "@/models/User";
 import dbConnect from "@/lib/mongodb";
+import crypto from "node:crypto";
 
 export async function GET(req: Request, { params }: { params: Promise<{ jobId: string }> }) {
+  const requestId = crypto.randomUUID();
   try {
     const { jobId } = await params;
     const authHeader = req.headers.get("authorization");
@@ -33,15 +35,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ jobId: s
       progress: job.progress,
       error: job.error,
     });
-  } catch (error: any) {
-    if (error.code?.startsWith('auth/')) {
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && error.code.startsWith('auth/')) {
       return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
     }
-    console.error("Job Route Error:", error);
-    try {
-      require('fs').writeFileSync(require('path').join(process.cwd(), 'job-error.log'), error.stack || error.message);
-    } catch(e) {}
-    return NextResponse.json({ error: error.message, stack: error.stack }, { status: 500 });
+    console.error(JSON.stringify({ event: "job_status_failed", requestId, error: error instanceof Error ? error.message : "unknown" }));
+    return NextResponse.json({ error: "Unable to read job status", requestId }, { status: 500 });
   }
 }
 

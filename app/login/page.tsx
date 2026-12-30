@@ -12,7 +12,9 @@ import {
   signInWithPopup,
 } from "firebase/auth";
 import { auth } from "@/lib/auth/firebase";
+import { FirebaseError } from "firebase/app";
 import toast from "react-hot-toast";
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,12 +35,13 @@ export default function LoginPage() {
       }
       toast.success(mode === "login" ? "Welcome back!" : "Account created!");
       router.push("/dashboard");
-    } catch (err: any) {
-      const msg = err.code === "auth/invalid-credential"
+    } catch (error: unknown) {
+      const code = error instanceof FirebaseError ? error.code : "";
+      const msg = code === "auth/invalid-credential"
         ? "Invalid email or password."
-        : err.code === "auth/email-already-in-use"
+        : code === "auth/email-already-in-use"
         ? "Email already in use. Try logging in."
-        : err.message;
+        : error instanceof Error ? error.message : "Unable to sign in.";
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -52,8 +55,8 @@ export default function LoginPage() {
       await signInWithPopup(auth, provider);
       toast.success("Signed in with Google!");
       router.push("/dashboard");
-    } catch (err: any) {
-      toast.error(err.message || "Google sign-in failed.");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Google sign-in failed.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +90,7 @@ export default function LoginPage() {
           <p className="text-slate-400 text-sm mb-8">
             {mode === "login"
               ? "Sign in to continue generating viral reels."
-              : "Start with 2 free reel generations, no credit card needed."}
+              : `Start with ${BILLING_PLANS.FREE.credits} free reel generations, no credit card needed.`}
           </p>
 
           {/* Google Button */}

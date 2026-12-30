@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion } from "framer-motion";
+import { motion, type HTMLMotionProps } from "framer-motion";
 
-interface AnimatedButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface AnimatedButtonProps extends Omit<HTMLMotionProps<"button">, "children"> {
   children: React.ReactNode;
   variant?: "primary" | "secondary" | "outline";
   isLoading?: boolean;
@@ -38,7 +38,7 @@ export default function AnimatedButton({
         isLoading || props.disabled ? "opacity-70 cursor-not-allowed" : ""
       }`}
       disabled={isLoading || props.disabled}
-      {...(props as any)}
+      {...props}
     >
       {/* Aurora Background Effect for Primary */}
       {variant === "primary" && (

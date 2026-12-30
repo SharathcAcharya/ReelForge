@@ -1,19 +1,76 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { auth } from "@/lib/auth/firebase";
 import AnimatedButton from "@/components/AnimatedButton";
 import { Check, Sparkles, Zap } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
+import { BILLING_PLANS, type PurchasablePlan } from "@/lib/billing/plans";
+
+interface RazorpayPaymentResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: { description?: string };
+}
+
+interface RazorpayCheckoutOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayPaymentResponse) => Promise<void>;
+  prefill: { name: string; email: string };
+  theme: { color: string };
+}
+
+interface RazorpayCheckout {
+  new(options: RazorpayCheckoutOptions): {
+    on(event: "payment.failed", callback: (response: RazorpayFailureResponse) => void): void;
+    open(): void;
+  };
+}
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayCheckout;
+  }
+}
 
 export default function PricingPage() {
-  const { user, dbUser } = useAuth();
+  const { user, dbUser, refreshDbUser } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [payments, setPayments] = useState<Array<{ _id: string; plan: string; amount: number; currency: string; status: string; createdAt: string }>>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<PurchasablePlan["id"]>("PRO_20");
+  const selectedPlan = BILLING_PLANS[selectedPlanId];
+
+  useEffect(() => {
+    let active = true;
+    async function loadPayments() {
+      if (!user) {
+        setPayments([]);
+        return;
+      }
+      try {
+        const token = await user.getIdToken();
+        const response = await axios.get("/api/payments", { headers: { Authorization: `Bearer ${token}` } });
+        if (active) setPayments(response.data.payments || []);
+      } catch (error) {
+        console.error("Unable to load payment history", error);
+      }
+    }
+    void loadPayments();
+    return () => { active = false; };
+  }, [user]);
 
   const isPro = dbUser?.plan === "PRO";
 
@@ -23,31 +80,28 @@ export default function PricingPage() {
       router.push("/");
       return;
     }
-    if (isPro) {
-      toast.success("You are already on the Pro plan!");
-      return;
-    }
-
     try {
       setLoading(true);
+      const key = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!key || !window.Razorpay) throw new Error("Payment checkout is not available. Please try again later.");
       const token = await user.getIdToken();
       
       // 1. Create order
       const { data: order } = await axios.post(
         "/api/payments/create-order",
-        {},
+        { planId: selectedPlan.id },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       // 2. Open Razorpay Checkout
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+      const options: RazorpayCheckoutOptions = {
+        key,
         amount: order.amount,
         currency: order.currency,
         name: "ReelForge AI",
-        description: "Upgrade to PRO Plan",
+        description: `${selectedPlan.name} credit pack`,
         order_id: order.orderId,
-        handler: async function (response: any) {
+        handler: async function (response: RazorpayPaymentResponse) {
           try {
             // 3. Verify Payment
             await axios.post(
@@ -60,10 +114,9 @@ export default function PricingPage() {
               { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            toast.success("Successfully upgraded to PRO! Reloading...", { duration: 4000 });
-            setTimeout(() => {
-              window.location.href = "/dashboard";
-            }, 2000);
+            await refreshDbUser();
+            toast.success("Credits added to your account.");
+            router.push("/dashboard");
           } catch (err) {
             console.error(err);
             toast.error("Payment verification failed.");
@@ -78,14 +131,17 @@ export default function PricingPage() {
         },
       };
 
-      const rzp = new (window as any).Razorpay(options);
-      rzp.on("payment.failed", function (response: any) {
-        toast.error(response.error.description || "Payment failed");
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", function (response: RazorpayFailureResponse) {
+        toast.error(response.error?.description || "Payment failed");
       });
       rzp.open();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
-      toast.error(error.response?.data?.error || "Failed to initiate payment");
+      const message = axios.isAxiosError<{ error?: string }>(error)
+        ? error.response?.data?.error
+        : error instanceof Error ? error.message : undefined;
+      toast.error(message || "Failed to initiate payment");
     } finally {
       setLoading(false);
     }
@@ -110,26 +166,20 @@ export default function PricingPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl w-full z-10">
           {/* FREE PLAN */}
           <div className="glass-card p-8 flex flex-col relative overflow-hidden border-white/5 hover:border-white/10 transition-colors">
-            <h3 className="text-2xl font-bold text-white mb-2">Free Trial</h3>
+            <h3 className="text-2xl font-bold text-white mb-2">{BILLING_PLANS.FREE.name}</h3>
             <div className="flex items-baseline gap-2 mb-6">
-              <span className="text-4xl font-bold text-white">$0</span>
+              <span className="text-4xl font-bold text-white">{BILLING_PLANS.FREE.displayPrice}</span>
               <span className="text-neutral-500">/ forever</span>
             </div>
             <p className="text-neutral-400 mb-8 h-12">Perfect to test out the ReelForge magic.</p>
             
             <ul className="space-y-4 mb-8 flex-1">
-              <li className="flex items-center gap-3 text-neutral-300">
-                <Check className="w-5 h-5 text-neutral-500" />
-                <span>2 Free Credits (Lifetime)</span>
-              </li>
-              <li className="flex items-center gap-3 text-neutral-300">
-                <Check className="w-5 h-5 text-neutral-500" />
-                <span>Standard AI Generation</span>
-              </li>
-              <li className="flex items-center gap-3 text-neutral-300 opacity-50">
-                <Check className="w-5 h-5 text-neutral-600" />
-                <span className="line-through">Advanced LLMs (Llama 70B)</span>
-              </li>
+              {BILLING_PLANS.FREE.features.map((feature) => (
+                <li key={feature} className="flex items-center gap-3 text-neutral-300">
+                  <Check className="h-5 w-5 text-neutral-500" />
+                  <span>{feature}</span>
+                </li>
+              ))}
             </ul>
 
             <AnimatedButton variant="secondary" className="w-full" disabled={isPro}>
@@ -149,41 +199,80 @@ export default function PricingPage() {
               <h3 className="text-2xl font-bold text-white">Pro Creator</h3>
             </div>
             <div className="flex items-baseline gap-2 mb-6">
-              <span className="text-4xl font-bold text-white">₹999</span>
+              <span className="text-4xl font-bold text-white">{selectedPlan.displayPrice}</span>
               <span className="text-neutral-500">/ one-time</span>
             </div>
-            <p className="text-purple-300/80 mb-8 h-12">For serious creators who want to scale their audience fast.</p>
+            <p className="text-purple-300/80 mb-5">One-time credit pack. No recurring charge.</p>
+
+            <div className="grid grid-cols-2 gap-3 mb-6" role="group" aria-label="Credit pack">
+              {(["PRO_20", "PRO_50"] as const).map((planId) => {
+                const plan = BILLING_PLANS[planId];
+                const selected = planId === selectedPlanId;
+                return (
+                  <button
+                    key={planId}
+                    type="button"
+                    onClick={() => setSelectedPlanId(planId)}
+                    aria-pressed={selected}
+                    className={`rounded-xl border p-3 text-left transition-colors ${selected ? "border-purple-400 bg-purple-500/10" : "border-white/10 bg-white/[0.03] hover:border-white/20"}`}
+                  >
+                    <span className="block text-sm font-semibold text-white">{plan.credits} credits</span>
+                    <span className="block text-xs text-neutral-400">{plan.displayPrice}</span>
+                  </button>
+                );
+              })}
+            </div>
             
             <ul className="space-y-4 mb-8 flex-1">
               <li className="flex items-center gap-3 text-neutral-100">
                 <Check className="w-5 h-5 text-purple-400" />
-                <span><strong className="text-white">20 Credits</strong> instantly</span>
+                <span><strong className="text-white">{selectedPlan.credits} credits</strong> instantly</span>
               </li>
-              <li className="flex items-center gap-3 text-neutral-100">
-                <Check className="w-5 h-5 text-purple-400" />
-                <span>DeepSeek R1 Viral Analysis</span>
-              </li>
-              <li className="flex items-center gap-3 text-neutral-100">
-                <Check className="w-5 h-5 text-purple-400" />
-                <span>Llama 3.3 70B Hook Generation</span>
-              </li>
-              <li className="flex items-center gap-3 text-neutral-100">
-                <Check className="w-5 h-5 text-purple-400" />
-                <span>Priority processing queue</span>
-              </li>
+              {selectedPlan.features.map((feature) => (
+                <li key={feature} className="flex items-center gap-3 text-neutral-100">
+                  <Check className="w-5 h-5 text-purple-400" />
+                  <span>{feature}</span>
+                </li>
+              ))}
             </ul>
 
             <AnimatedButton 
               className="w-full" 
               onClick={handleUpgrade}
               isLoading={loading}
-              disabled={isPro}
             >
               <Sparkles className="w-5 h-5" />
-              {isPro ? "You are PRO" : "Upgrade to PRO"}
+              {`Buy ${selectedPlan.credits} credits`}
             </AnimatedButton>
           </div>
         </div>
+
+        {user && (
+          <section className="z-10 mt-10 w-full max-w-5xl" aria-labelledby="payment-history-heading">
+            <h2 id="payment-history-heading" className="mb-4 text-lg font-semibold text-white">Payment history</h2>
+            {payments.length === 0 ? (
+              <p className="text-sm text-neutral-500">No purchases yet.</p>
+            ) : (
+              <div className="overflow-x-auto border-y border-white/10">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs uppercase text-neutral-500">
+                    <tr><th className="py-3 pr-4">Date</th><th className="py-3 pr-4">Pack</th><th className="py-3 pr-4">Amount</th><th className="py-3">Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {payments.map((payment) => (
+                      <tr key={payment._id} className="border-t border-white/5 text-neutral-300">
+                        <td className="py-3 pr-4">{new Date(payment.createdAt).toLocaleDateString()}</td>
+                        <td className="py-3 pr-4">{payment.plan}</td>
+                        <td className="py-3 pr-4">{new Intl.NumberFormat("en-IN", { style: "currency", currency: payment.currency }).format(payment.amount / 100)}</td>
+                        <td className="py-3 capitalize">{payment.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </>
   );

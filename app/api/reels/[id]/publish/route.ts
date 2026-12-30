@@ -34,12 +34,14 @@ export async function POST(
       return NextResponse.json({ error: "Reel is not ready yet" }, { status: 400 });
     }
 
-    // YouTube publishing is a future feature — return the video URL for now
-    return NextResponse.json({ success: true, videoId: null, videoUrl: reel.videoUrl });
-  } catch (error: any) {
-    console.error("Failed to publish reel:", error.message);
     return NextResponse.json(
-      { error: "Failed to publish reel", details: error.message },
+      { error: "YouTube publishing is not enabled yet", capability: "youtubePublish", enabled: false },
+      { status: 501 }
+    );
+  } catch (error: unknown) {
+    console.error(JSON.stringify({ event: "reel_publish_unavailable", error: error instanceof Error ? error.message : "unknown" }));
+    return NextResponse.json(
+      { error: "Unable to publish reel" },
       { status: 500 }
     );
   }

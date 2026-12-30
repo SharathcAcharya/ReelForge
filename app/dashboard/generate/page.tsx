@@ -1,46 +1,52 @@
 "use client";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef } from "react";
 import { UploadCloud, FileVideo, Sparkles, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { EXPORT_PRESETS, type ExportPresetId } from "@/lib/video/exportPresets";
+import { CAPTION_TEMPLATES, HOOK_TEMPLATES, type CaptionTemplateId, type HookTemplateId } from "@/lib/ai/templates";
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
 const STAGES = [
   { key: "UPLOAD", label: "Uploading video to cloud" },
   { key: "TRANSCRIPTION", label: "Extracting audio & transcribing" },
-  { key: "ANALYSIS", label: "AI Viral Moment Analysis" },
-  { key: "CLIP_SELECTION", label: "Selecting high-retention clips" },
-  { key: "REFRAMING", label: "Auto 9:16 vertical reframing" },
-  { key: "CAPTIONS", label: "Generating dynamic pop captions" },
+  { key: "ANALYSIS", label: "Optional transcript analysis" },
+  { key: "CLIP_SELECTION", label: "Selecting a clip or fallback interval" },
+  { key: "REFRAMING", label: "Center-cropping to vertical 9:16" },
+  { key: "CAPTIONS", label: "Preparing word captions when available" },
   { key: "RENDERING", label: "Rendering final video & audio mix" },
   { key: "COMPLETED", label: "Done!" },
 ];
 
 export default function GeneratePage() {
-  const { user, dbUser } = useAuth();
+  const { user, dbUser, refreshDbUser } = useAuth();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [exportPreset, setExportPreset] = useState<ExportPresetId>("REELS_9_16");
+  const [watermarkOnExport, setWatermarkOnExport] = useState(true);
+  const [hookTemplate, setHookTemplate] = useState<HookTemplateId>("BALANCED");
+  const [captionTemplate, setCaptionTemplate] = useState<CaptionTemplateId>("SUMMARY");
   const [uploadStatus, setUploadStatus] = useState<"idle" | "uploading" | "processing" | "error">("idle");
   const [currentStage, setCurrentStage] = useState<string>("UPLOAD");
   const [errorMsg, setErrorMsg] = useState("");
-  const [jobId, setJobId] = useState<string | null>(null);
 
   // Check free limit before accepting a file
   const checkCredits = () => {
     if (!dbUser) return false;
-    if (dbUser.plan === "FREE" && (dbUser.lifetimeFreeReelsUsed || 0) >= 2) {
-      toast.error("You've used all 2 free reels. Please upgrade to Pro!");
+    if (dbUser.plan === "FREE" && (dbUser.lifetimeFreeReelsUsed || 0) >= BILLING_PLANS.FREE.credits) {
+      toast.error("You've used all free reels. Choose a credit pack to continue.");
       router.push("/pricing");
       return false;
     }
     return true;
   };
 
-  const handleFile = useCallback((file: File) => {
+  const handleFile = (file: File) => {
     if (!checkCredits()) return;
     const allowed = ["video/mp4", "video/mov", "video/quicktime", "video/webm", "video/avi"];
     if (!allowed.includes(file.type)) {
@@ -53,7 +59,7 @@ export default function GeneratePage() {
       return;
     }
     setSelectedFile(file);
-  }, [dbUser]);
+  };
 
   const handleUpload = async () => {
     if (!selectedFile || !user) return;
@@ -62,19 +68,23 @@ export default function GeneratePage() {
 
     try {
       const token = await user.getIdToken();
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-
       const res = await fetch("/api/videos/upload", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": selectedFile.type,
+          "X-Upload-Size": String(selectedFile.size),
+          "X-Export-Preset": exportPreset,
+          "X-Watermark": String(watermarkOnExport),
+          "X-Hook-Template": hookTemplate,
+          "X-Caption-Template": captionTemplate,
+        },
+        body: selectedFile,
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
-      setJobId(data.jobId);
       setUploadStatus("processing");
       setCurrentStage("TRANSCRIPTION");
       toast.success("Video uploaded! AI processing has started.");
@@ -98,6 +108,7 @@ export default function GeneratePage() {
 
           if (statusData.status === "COMPLETED") {
             clearInterval(poll);
+            await refreshDbUser();
             toast.success("Your reel is ready! 🎉");
             router.push("/dashboard/reels");
           } else if (statusData.status === "FAILED") {
@@ -109,10 +120,11 @@ export default function GeneratePage() {
           console.error("Poll error:", err);
         }
       }, 2500);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setUploadStatus("error");
-      setErrorMsg(err.message || "Something went wrong.");
-      toast.error(err.message || "Upload failed.");
+      const message = err instanceof Error ? err.message : "Something went wrong.";
+      setErrorMsg(message);
+      toast.error(message);
     }
   };
 
@@ -123,12 +135,12 @@ export default function GeneratePage() {
       <div>
         <h1 className="text-3xl font-bold text-white tracking-tight mb-2">Create New Reel</h1>
         <p className="text-white/50 text-sm">
-          Upload any long-form video or clip. ReelForge AI will automatically detect viral moments, reframe to 9:16, add animated captions, and mix audio.
+          Upload a video to find a candidate clip, center-crop it to 9:16, and add word-timed captions when transcription is available.
         </p>
         {dbUser?.plan === "FREE" && (
           <div className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-violet-300 bg-violet-500/10 border border-violet-500/20 px-3.5 py-1.5 rounded-full">
             <Sparkles className="w-3.5 h-3.5 text-violet-400" />
-            {Math.max(0, 2 - (dbUser.lifetimeFreeReelsUsed || 0))} free reel{2 - (dbUser.lifetimeFreeReelsUsed || 0) === 1 ? "" : "s"} remaining
+            {Math.max(0, BILLING_PLANS.FREE.credits - (dbUser.lifetimeFreeReelsUsed || 0))} free reel{BILLING_PLANS.FREE.credits - (dbUser.lifetimeFreeReelsUsed || 0) === 1 ? "" : "s"} remaining
           </div>
         )}
       </div>
@@ -194,6 +206,31 @@ export default function GeneratePage() {
               )}
             </div>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-2 text-sm text-white/70">
+                Export format
+                <select value={exportPreset} onChange={(event) => setExportPreset(event.target.value as ExportPresetId)} className="rounded-lg border border-white/10 bg-[#0A0A0A] px-3 py-2.5 text-white">
+                  {Object.values(EXPORT_PRESETS).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-3 self-end rounded-lg border border-white/10 px-3 py-3 text-sm text-white/70">
+                <input type="checkbox" checked={watermarkOnExport} onChange={(event) => setWatermarkOnExport(event.target.checked)} className="accent-violet-500" />
+                Include ReelForge watermark
+              </label>
+              <label className="flex flex-col gap-2 text-sm text-white/70">
+                Hook template
+                <select value={hookTemplate} onChange={(event) => setHookTemplate(event.target.value as HookTemplateId)} className="rounded-lg border border-white/10 bg-[#0A0A0A] px-3 py-2.5 text-white">
+                  {Object.values(HOOK_TEMPLATES).map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-2 text-sm text-white/70">
+                Caption template
+                <select value={captionTemplate} onChange={(event) => setCaptionTemplate(event.target.value as CaptionTemplateId)} className="rounded-lg border border-white/10 bg-[#0A0A0A] px-3 py-2.5 text-white">
+                  {Object.values(CAPTION_TEMPLATES).map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+                </select>
+              </label>
+            </div>
+
             {selectedFile && (
               <motion.button
                 initial={{ opacity: 0, y: 8 }}
@@ -202,7 +239,7 @@ export default function GeneratePage() {
                 className="w-full py-4 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 active:scale-[0.99] text-white font-medium text-base transition-all shadow-[0_0_30px_rgba(139,92,246,0.25)] flex items-center justify-center gap-3"
               >
                 <Sparkles className="w-5 h-5 text-violet-200" />
-                Generate Viral Reel with AI
+                Create Reel · 1 credit
               </motion.button>
             )}
           </motion.div>
@@ -228,7 +265,7 @@ export default function GeneratePage() {
               </div>
             </div>
             <h3 className="text-xl font-bold text-center text-white mb-2">
-              {uploadStatus === "uploading" ? "Uploading your video..." : "AI is crafting your viral reel..."}
+              {uploadStatus === "uploading" ? "Uploading your video..." : "Processing your video..."}
             </h3>
             <p className="text-center text-white/40 text-xs mb-8">
               {uploadStatus === "uploading" ? "Please keep this tab open while uploading." : "Rendering vertical 9:16 cut, subtitles, and audio mixing..."}
@@ -276,6 +313,14 @@ export default function GeneratePage() {
             >
               Try Again
             </button>
+            {errorMsg.toLowerCase().includes("credit") && (
+              <button
+                onClick={() => router.push("/pricing")}
+                className="ml-3 px-6 py-3 rounded-full bg-violet-600 hover:bg-violet-500 transition-colors text-xs font-medium text-white"
+              >
+                View credit packs
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

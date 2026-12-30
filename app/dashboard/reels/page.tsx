@@ -1,18 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Video, Loader2, Calendar, Copy, Check, ExternalLink, Sparkles } from "lucide-react";
+import { Video, Loader2, Calendar, Copy, Check, ExternalLink, Sparkles, Share2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import type { ReelView } from "@/lib/types/reel";
 
 export default function MyReelsPage() {
   const { user } = useAuth();
-  const [reels, setReels] = useState<any[]>([]);
+  const [reels, setReels] = useState<ReelView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchReels() {
@@ -23,6 +27,7 @@ export default function MyReelsPage() {
           headers: { Authorization: `Bearer ${token}` }
         });
         setReels(res.data.reels || []);
+        setNextCursor(res.data.nextCursor || null);
       } catch (err) {
         console.error("Failed to fetch reels", err);
       } finally {
@@ -32,11 +37,48 @@ export default function MyReelsPage() {
     fetchReels();
   }, [user]);
 
+  const loadMore = async () => {
+    if (!user || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await axios.get("/api/reels", {
+        params: { cursor: nextCursor },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setReels((current) => [...current, ...(res.data.reels || [])]);
+      setNextCursor(res.data.nextCursor || null);
+    } catch (error) {
+      console.error("Failed to load more reels", error);
+      toast.error("Unable to load more reels.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     toast.success("Caption copied!");
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const createShareLink = async (reelId: string) => {
+    if (!user || sharingId) return;
+    setSharingId(reelId);
+    try {
+      const token = await user.getIdToken();
+      const response = await axios.post(`/api/reels/${reelId}/share`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      await navigator.clipboard.writeText(response.data.shareUrl);
+      toast.success("30-day preview link copied.");
+    } catch (error) {
+      console.error("Unable to create preview link", error);
+      toast.error("Unable to create preview link.");
+    } finally {
+      setSharingId(null);
+    }
   };
 
   if (loading) {
@@ -86,7 +128,7 @@ export default function MyReelsPage() {
               {/* Video Player */}
               <div className="aspect-[9/16] bg-black relative flex items-center justify-center border-b border-white/[0.04] overflow-hidden">
                 <video 
-                  src={reel.videoUrl || reel.reelUrl} 
+                  src={reel.videoUrl}
                   className="w-full h-full object-cover"
                   controls
                   preload="metadata"
@@ -103,7 +145,12 @@ export default function MyReelsPage() {
                     <Sparkles className="w-3 h-3" />
                     Viral Hook
                   </span>
-                  <h3 className="text-base font-semibold text-white/90 leading-snug">"{reel.hook}"</h3>
+                  <h3 className="text-base font-semibold text-white/90 leading-snug">&ldquo;{reel.hook}&rdquo;</h3>
+                  {reel.isFallback && (
+                    <p className="mt-2 text-xs text-amber-300" role="status">
+                      Basic fallback output. {reel.fallbackReason || "AI analysis was unavailable."}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex-1">
@@ -129,19 +176,36 @@ export default function MyReelsPage() {
                     {copiedId === reel._id ? "Copied!" : "Copy Caption"}
                   </button>
                   <a 
-                    href={reel.videoUrl || reel.reelUrl} 
+                    href={reel.videoUrl}
                     target="_blank" 
                     rel="noreferrer"
                     className="flex items-center justify-center w-10 h-10 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => createShareLink(reel._id)}
+                    disabled={sharingId !== null}
+                    aria-label="Create share preview link"
+                    title="Create 30-day share link"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.04] text-white/60 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
+      {nextCursor && (
+        <div className="flex justify-center">
+          <button onClick={loadMore} disabled={loadingMore} className="rounded-lg border border-white/10 px-5 py-2.5 text-sm text-white/80 hover:bg-white/5 disabled:opacity-50">
+            {loadingMore ? "Loading..." : "Load more reels"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -7,29 +7,46 @@ import axios from "axios";
 
 interface AuthContextType {
   user: User | null;
-  dbUser: any | null; // Will type this better later or leave as any for now
+  dbUser: {
+    id: string;
+    firebaseUID: string;
+    email: string;
+    name?: string;
+    avatar?: string;
+    plan: "FREE" | "PRO" | "CREATOR" | "AGENCY";
+    credits: number;
+    lifetimeFreeReelsUsed: number;
+    monthlyReelsUsed: number;
+  } | null;
   loading: boolean;
+  refreshDbUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   dbUser: null,
   loading: true,
+  refreshDbUser: async () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [dbUser, setDbUser] = useState<any | null>(null);
+  const [dbUser, setDbUser] = useState<AuthContextType["dbUser"]>(null);
   const [loading, setLoading] = useState(true);
+
+  const refreshDbUser = async () => {
+    if (!user) return;
+    const token = await user.getIdToken();
+    const response = await axios.post("/api/auth/sync", {}, { headers: { Authorization: `Bearer ${token}` } });
+    setDbUser(response.data.user);
+  };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Get the Firebase token
           const token = await firebaseUser.getIdToken();
-          // Sync with our backend MongoDB to get/create user profile
           const res = await axios.post("/api/auth/sync", {}, {
             headers: {
               Authorization: `Bearer ${token}`
@@ -49,7 +66,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, dbUser, loading }}>
+    <AuthContext.Provider value={{ user, dbUser, loading, refreshDbUser }}>
       {children}
     </AuthContext.Provider>
   );

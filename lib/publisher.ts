@@ -1,31 +1,17 @@
 import { google } from "googleapis";
-import { YOUTUBE_SCOPES } from "./youtube";
 import fs from "fs";
+import { getYouTubeClientForUser } from "@/lib/auth/youtubeClient";
 
 export async function publishToYouTube(
-  youtubeRefreshToken: string,
+  userId: string,
   videoFilePath: string,
   title: string,
   description: string,
   tags: string[]
 ) {
-  const CLIENT_ID = process.env.YOUTUBE_CLIENT_ID || "";
-  const CLIENT_SECRET = process.env.YOUTUBE_CLIENT_SECRET || "";
-
-  // Initialize a new OAuth2 client just for this request
-  const oauth2Client = new google.auth.OAuth2(
-    CLIENT_ID,
-    CLIENT_SECRET
-  );
-
-  // Set the refresh token. Googleapis will automatically use this to get a fresh access_token
-  oauth2Client.setCredentials({
-    refresh_token: youtubeRefreshToken
-  });
-
   const youtube = google.youtube({
     version: "v3",
-    auth: oauth2Client
+    auth: await getYouTubeClientForUser(userId)
   });
 
   console.log(`Starting YouTube upload for video: ${title}`);

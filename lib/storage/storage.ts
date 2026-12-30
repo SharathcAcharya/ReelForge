@@ -1,6 +1,4 @@
-import { storage } from "@/lib/auth/firebaseAdmin";
-import fs from "fs";
-import path from "path";
+import { getAdminStorage } from "@/lib/auth/firebaseAdmin";
 
 /**
  * Uploads a local file to Firebase Storage and returns the public download URL.
@@ -9,7 +7,7 @@ import path from "path";
  * @param destinationPath The path in the Firebase Storage bucket
  */
 export async function uploadToFirebaseStorage(localFilePath: string, destinationPath: string): Promise<string> {
-  const bucket = storage.bucket();
+  const bucket = getAdminStorage().bucket();
 
   await bucket.upload(localFilePath, {
     destination: destinationPath,

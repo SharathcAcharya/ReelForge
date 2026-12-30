@@ -2,6 +2,7 @@ import axios from "axios";
 import { VIRAL_CLIP_PROMPT_V1 } from "./prompts/viralClipPrompt";
 import { HOOK_GENERATOR_V1 } from "./prompts/hookPrompt";
 import { CONTENT_COACH_PROMPT_V1 } from "./prompts/contentCoachPrompt";
+import { CAPTION_TEMPLATES, HOOK_TEMPLATES, type CaptionTemplateId, type HookTemplateId } from "./templates";
 
 export async function callOpenRouter(model: string, prompt: string, apiKey: string, isJson: boolean = false) {
   if (!apiKey) {
@@ -31,7 +32,7 @@ function parseJSONRobust(raw: string) {
   try {
     const cleaned = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
     return JSON.parse(cleaned);
-  } catch (error) {
+  } catch {
     throw new Error("Failed to parse JSON from LLM: " + raw);
   }
 }
@@ -47,11 +48,18 @@ export async function detectViralMoments(transcriptText: string) {
   return parseJSONRobust(rawResponse);
 }
 
-export async function generateHooksAndCaption(clipTranscript: string) {
+export async function generateHooksAndCaption(
+  clipTranscript: string,
+  hookTemplate: HookTemplateId = "BALANCED",
+  captionTemplate: CaptionTemplateId = "SUMMARY"
+) {
   const genericKey = process.env.OPENROUTER_API_KEY || "";
   const primaryModel = process.env.OPENROUTER_PRIMARY_MODEL || "meta-llama/llama-3.3-70b-instruct";
   
-  const prompt = HOOK_GENERATOR_V1.replace("{CLIP_TRANSCRIPT}", clipTranscript);
+  const prompt = HOOK_GENERATOR_V1
+    .replace("{CLIP_TRANSCRIPT}", clipTranscript)
+    .replace("{HOOK_STYLE}", HOOK_TEMPLATES[hookTemplate].instruction)
+    .replace("{CAPTION_STYLE}", CAPTION_TEMPLATES[captionTemplate].instruction);
   
   const rawResponse = await callOpenRouter(primaryModel, prompt, genericKey, true);
   return parseJSONRobust(rawResponse);

@@ -9,8 +9,14 @@ export interface IUser extends Document {
   credits: number;
   lifetimeFreeReelsUsed: number;
   monthlyReelsUsed: number;
+  activeJobs: number;
   billingCycleStart?: Date;
   role: 'USER' | 'ADMIN';
+  youtubeTokens?: {
+    accessTokenEncrypted?: string;
+    refreshTokenEncrypted?: string;
+    expiresAt?: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -25,8 +31,17 @@ const UserSchema: Schema<IUser> = new Schema(
     credits: { type: Number, default: 0 },
     lifetimeFreeReelsUsed: { type: Number, default: 0 },
     monthlyReelsUsed: { type: Number, default: 0 },
+    activeJobs: { type: Number, default: 0 },
     billingCycleStart: { type: Date },
-    role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER' }
+    role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER' },
+    youtubeTokens: {
+      type: new Schema({
+        accessTokenEncrypted: { type: String },
+        refreshTokenEncrypted: { type: String },
+        expiresAt: { type: Date },
+      }, { _id: false }),
+      default: undefined,
+    },
   },
   {
     timestamps: true,

@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, Crown, X } from "lucide-react";
 import AnimatedButton from "./AnimatedButton";
 import Link from "next/link";
-import { useAuth } from "@/context/AuthContext";
 
 interface PremiumModalProps {
   isOpen: boolean;
@@ -14,8 +13,6 @@ interface PremiumModalProps {
 }
 
 export default function PremiumModal({ isOpen, onClose, message }: PremiumModalProps) {
-  const { user } = useAuth();
-
   return (
     <AnimatePresence>
       {isOpen && (

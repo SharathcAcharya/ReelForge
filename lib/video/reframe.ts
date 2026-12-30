@@ -1,6 +1,4 @@
 import ffmpeg from "fluent-ffmpeg";
-import path from "path";
-import fs from "fs";
 
 /**
  * Applies a 9:16 crop to the video.
